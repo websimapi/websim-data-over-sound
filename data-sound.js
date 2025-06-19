@@ -1,4 +1,4 @@
-import { createSharedBuffer, SharedBufferWriter, SharedBufferReader } from 'SharedBuffer';
+import { createSharedBuffer, SharedBufferWriter, SharedBufferReader } from './shared-buffer.js';
 
 /**
  * Pre-calculated CRC32 table for efficient computation.
