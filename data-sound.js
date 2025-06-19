@@ -133,7 +133,7 @@ export class DataSound {
             }, video: false });
         } catch(e) {
             console.error("Error getting microphone access:", e);
-            throw new Error("Could not get microphone access. Please grant permission.");
+            throw Error("Could not get microphone access. Please grant permission.");
         }
 
         const source = this.audioContext.createMediaStreamSource(this.stream);

@@ -43,12 +43,16 @@ class TransmitterProcessor extends AudioWorkletProcessor {
             preambleBits.push(seed > 1073741823 ? 1 : 0);
         }
 
-        // 2. Calculate header CRC
-        const headerCrc = crc32(frame.subarray(0, 2)); // Only length for now
+        // 2. Extract header and payload for CRC calculation
+        const headerBytes = frame.subarray(0, 2); // 2 bytes for length
+        const payloadAndCrcBytes = frame.subarray(2);
+
+        // 3. Calculate header CRC
+        const headerCrc = crc32(headerBytes);
         const headerCrcBytes = new Uint8Array(4);
         new DataView(headerCrcBytes.buffer).setUint32(0, headerCrc, true);
         
-        // 3. Assemble full bit stream
+        // 4. Assemble full bit stream
         const fullPacket = new Uint8Array(headerCrcBytes.length + frame.length);
         fullPacket.set(headerCrcBytes, 0);
         fullPacket.set(frame, headerCrcBytes.length);
@@ -62,7 +66,7 @@ class TransmitterProcessor extends AudioWorkletProcessor {
 
         const allBits = preambleBits.concat(dataBits);
 
-        // 4. Modulate bits to samples (BPSK) and upconvert
+        // 5. Modulate bits to samples (BPSK) and upconvert
         const { samplesPerSymbol, carrierFreq } = this.config;
         const totalSamples = allBits.length * samplesPerSymbol;
         const samples = new Float32Array(totalSamples);
@@ -110,4 +114,3 @@ class TransmitterProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('transmitter-processor', TransmitterProcessor);
-

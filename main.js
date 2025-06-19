@@ -7,35 +7,35 @@ const logOutput = document.getElementById('log-output');
 
 let dataSound = null;
 let isListening = false;
-let audioContext;
+let audioContextForSounds; // For sound effects only
 
 // --- Sound Effects ---
 const soundEffects = {};
 
-function loadSound(url) {
-    if (!audioContext) {
-        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+async function loadSound(url) {
+    if (!audioContextForSounds) {
+        return; // Can't load yet
     }
-    return fetch(url)
-        .then(response => response.arrayBuffer())
-        .then(arrayBuffer => audioContext.decodeAudioData(arrayBuffer));
+    try {
+        const response = await fetch(url);
+        const arrayBuffer = await response.arrayBuffer();
+        soundEffects[url] = await audioContextForSounds.decodeAudioData(arrayBuffer);
+    } catch (e) {
+        console.error(`Failed to load sound ${url}:`, e);
+    }
 }
 
-function playSound(buffer) {
-    if (!buffer || !audioContext) return;
-    const source = audioContext.createBufferSource();
-    source.buffer = buffer;
-    source.connect(audioContext.destination);
+function playSound(url) {
+    if (!audioContextForSounds || !soundEffects[url]) return;
+    // Resume context if it's suspended, which can happen.
+    if (audioContextForSounds.state === 'suspended') {
+        audioContextForSounds.resume();
+    }
+    const source = audioContextForSounds.createBufferSource();
+    source.buffer = soundEffects[url];
+    source.connect(audioContextForSounds.destination);
     source.start(0);
 }
-
-Promise.all([
-    loadSound('send.mp3').then(buffer => soundEffects.send = buffer),
-    loadSound('receive.mp3').then(buffer => soundEffects.receive = buffer)
-]).then(() => {
-    log('Sound effects loaded.');
-});
-
 
 function log(message) {
     const timestamp = new Date().toLocaleTimeString();
@@ -49,14 +49,24 @@ async function initializeDataSound() {
         dataSound = new DataSound();
         await dataSound.init();
         
+        // Use the DataSound audio context for our sound effects to avoid multiple contexts
+        audioContextForSounds = dataSound.audioContext;
+        // Now that we have a context, load the sounds
+        await Promise.all([
+            loadSound('send.mp3'),
+            loadSound('receive.mp3')
+        ]);
+        log('Sound effects loaded.');
+
         dataSound.onReceiverData = (data) => {
-            playSound(soundEffects.receive);
+            playSound('receive.mp3');
             log(`Received: "${data}"`);
         };
         log('Audio system ready.');
     } catch (error) {
         log(`Error initializing audio: ${error.message}`);
         console.error(error);
+        dataSound = null; // Reset on failure
     }
 }
 
@@ -81,7 +91,7 @@ sendButton.addEventListener('click', async () => {
         sendButton.disabled = true;
         sendButton.textContent = 'Sending...';
         await dataSound.transmit(message);
-        playSound(soundEffects.send);
+        playSound('send.mp3');
         log('Message sent successfully.');
         messageInput.value = '';
     } catch (error) {

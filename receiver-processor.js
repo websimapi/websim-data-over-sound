@@ -33,7 +33,7 @@ class ReceiverProcessor extends AudioWorkletProcessor {
         this.buffer = new Float32Array(this.preambleSamples.length * 2);
         this.bufferCursor = 0;
         
-        this.correlationThreshold = this.config.preambleSymbols * this.config.samplesPerSymbol * 0.7;
+        this.correlationThreshold = this.config.preambleSymbols * this.config.samplesPerSymbol * 0.6;
         
         this.frameSamples = [];
         this.remainingFrameSamples = 0;
