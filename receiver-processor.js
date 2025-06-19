@@ -33,7 +33,10 @@ class ReceiverProcessor extends AudioWorkletProcessor {
         this.buffer = new Float32Array(this.preambleSamples.length * 2);
         this.bufferCursor = 0;
         
-        this.correlationThreshold = this.config.preambleSymbols * this.config.samplesPerSymbol * 0.6;
+        // Lowered threshold to account for transmitter gain (0.5) and channel effects.
+        // Max possible correlation is ~0.25 * num_samples.
+        // 0.1 gives a good margin.
+        this.correlationThreshold = this.config.preambleSymbols * this.config.samplesPerSymbol * 0.1;
         
         this.frameSamples = [];
         this.remainingFrameSamples = 0;
@@ -73,6 +76,8 @@ class ReceiverProcessor extends AudioWorkletProcessor {
             correlation += this.buffer[i] * this.preambleSamples[i];
         }
 
+        // Post state change to main thread for UI feedback
+        this.port.postMessage({type: 'state', state: 'detect'});
         if (correlation > this.correlationThreshold) {
             this.port.postMessage({type: 'debug', message: `Preamble detected! Correlation: ${correlation.toFixed(2)}`});
             // Reset buffer to avoid re-triggering on the same preamble signal
@@ -86,18 +91,33 @@ class ReceiverProcessor extends AudioWorkletProcessor {
         const { samplesPerSymbol, carrierFreq } = this.config;
         const bits = [];
         const radPerSample = 2 * Math.PI * carrierFreq / sampleRate;
-
         const numSymbols = Math.floor(samples.length / samplesPerSymbol);
 
         for (let i = 0; i < numSymbols; i++) {
             let sumI = 0; // In-phase
             let sumQ = 0; // Quadrature
-            for (let j = 0; j < samplesPerSymbol; j++) {
-                const sampleIdx = i * samplesPerSymbol + j;
-                sumI += samples[sampleIdx] * Math.cos(sampleIdx * radPerSample);
+
+            const symbolStartIndex = i * samplesPerSymbol;
+            const symbolEndIndex = symbolStartIndex + samplesPerSymbol;
+
+            for (let j = symbolStartIndex; j < symbolEndIndex; j++) {
+                const sample = samples[j];
+                const angle = j * radPerSample;
+                sumI += sample * Math.cos(angle);
+                sumQ += sample * -Math.sin(angle); // Down-convert to baseband I and Q
             }
-            // For BPSK, if sumI is positive, phase was 0 (bit 1). If negative, phase was PI (bit 0).
-            bits.push(sumI > 0 ? 1 : 0);
+            
+            // Determine phase from I/Q components. atan2 gives angle in [-PI, PI]
+            // For BPSK: 0 maps to phase PI, 1 maps to phase 0.
+            // Phase around 0 -> bit 1. Phase around PI or -PI -> bit 0.
+            const phase = Math.atan2(sumQ, sumI); 
+
+            // Check if phase is closer to 0 or to +/- PI
+            if (phase > -Math.PI / 2 && phase < Math.PI / 2) {
+                bits.push(1); // Closer to 0
+            } else {
+                bits.push(0); // Closer to +/- PI
+            }
         }
 
         // Convert bits to bytes
@@ -157,6 +177,8 @@ class ReceiverProcessor extends AudioWorkletProcessor {
         if (this.state === STATE.IDLE) {
             if (this.findPreamble(input)) {
                 this.state = STATE.RECEIVING;
+                // Post state change to main thread for UI feedback
+                this.port.postMessage({type: 'state', state: 'receiving'});
                 // Calculate the total number of samples for the rest of the frame (header + all possible data)
                 // Header(2) + HeaderCRC(4) + PayloadCRC(4) + MaxPayload(128) = 138 bytes total
                 const maxFrameBytes = 2 + 4 + 4 + this.config.maxPayloadLength;
@@ -174,6 +196,8 @@ class ReceiverProcessor extends AudioWorkletProcessor {
                 this.port.postMessage({ type: 'debug', message: 'Frame collection complete. Demodulating...' });
                 this.demodulateAndDecode(new Float32Array(this.frameSamples));
                 this.state = STATE.IDLE; // Reset for next frame
+                // Post state change to main thread for UI feedback
+                this.port.postMessage({type: 'state', state: 'idle'});
                 this.port.postMessage({ type: 'debug', message: 'Switched to IDLE state. Listening for preamble...' });
             }
         }

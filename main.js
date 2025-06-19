@@ -4,6 +4,8 @@ const messageInput = document.getElementById('message-input');
 const sendButton = document.getElementById('send-button');
 const listenButton = document.getElementById('listen-button');
 const logOutput = document.getElementById('log-output');
+const receivingIndicator = document.getElementById('receiving-indicator');
+const receivingStatusText = document.getElementById('receiving-status-text');
 
 let dataSound = null;
 let isListening = false;
@@ -120,15 +122,43 @@ listenButton.addEventListener('click', async () => {
             listenButton.textContent = 'Stop Listening';
             listenButton.classList.add('listening');
             log('Receiver started. Listening for transmissions...');
+            updateReceiverStatus('idle'); // Set initial listening state
         } catch (error) {
             log(`Error starting receiver: ${error.message}`);
             isListening = false;
+            updateReceiverStatus('idle');
         }
     } else {
         dataSound.stopReceiver();
         listenButton.textContent = 'Start Listening';
         listenButton.classList.remove('listening');
         log('Receiver stopped.');
+        updateReceiverStatus('idle');
+    }
+});
+
+function updateReceiverStatus(state) {
+    receivingIndicator.classList.remove('detecting', 'receiving');
+    switch (state) {
+        case 'detect':
+            receivingIndicator.classList.add('detecting');
+            receivingStatusText.textContent = 'Preamble Detected';
+            break;
+        case 'receiving':
+            receivingIndicator.classList.add('receiving');
+            receivingStatusText.textContent = 'Receiving Frame...';
+            break;
+        case 'idle':
+        default:
+            receivingStatusText.textContent = isListening ? 'Listening...' : 'Idle';
+            break;
+    }
+}
+
+// Listen for custom state change events from the receiver
+window.addEventListener('receiverstatechange', (e) => {
+    if (isListening) {
+        updateReceiverStatus(e.detail.state);
     }
 });
 

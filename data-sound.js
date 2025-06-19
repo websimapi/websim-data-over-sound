@@ -157,6 +157,9 @@ export class DataSound {
                 }
             } else if (event.data.type === 'debug') {
                 console.log('Receiver:', event.data.message);
+            } else if (event.data.type === 'state') {
+                const stateChangeEvent = new CustomEvent('receiverstatechange', { detail: event.data });
+                window.dispatchEvent(stateChangeEvent);
             }
         };
 
