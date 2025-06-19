@@ -32,6 +32,22 @@ p {
     line-height: 1.5;
 }
 
+.info-box {
+    background-color: #e7f3fe;
+    border-left: 4px solid #007bff;
+    padding: 1rem;
+    margin-bottom: 2rem;
+    border-radius: 4px;
+}
+.info-box p {
+    margin: 0;
+    text-align: left;
+    color: #0c5460;
+}
+.info-box strong {
+    color: #0c5460;
+}
+
 .controls {
     display: flex;
     gap: 2rem;
@@ -118,4 +134,3 @@ h2 {
     font-size: 0.9rem;
     color: #444;
 }
-

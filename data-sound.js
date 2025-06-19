@@ -138,13 +138,9 @@ export class DataSound {
 
         const source = this.audioContext.createMediaStreamSource(this.stream);
         
-        const dataBuffer = createSharedBuffer(1024);
-        this.receiverDataWriter = new SharedBufferWriter(dataBuffer);
-        
         this.receiverNode = new AudioWorkletNode(this.audioContext, 'receiver-processor', {
              processorOptions: {
-                config: this.config,
-                dataBuffer: dataBuffer
+                config: this.config
             }
         });
 
@@ -179,4 +175,3 @@ export class DataSound {
         }
     }
 }
-

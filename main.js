@@ -1,5 +1,4 @@
 import { DataSound } from 'DataSound';
-import { createSharedBuffer, SharedBufferReader, SharedBufferWriter } from 'SharedBuffer';
 
 const messageInput = document.getElementById('message-input');
 const sendButton = document.getElementById('send-button');
@@ -124,4 +123,3 @@ listenButton.addEventListener('click', async () => {
 });
 
 log('Page loaded. Ready to start.');
-

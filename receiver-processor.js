@@ -38,7 +38,7 @@ class ReceiverProcessor extends AudioWorkletProcessor {
         this.frameSamples = [];
         this.remainingFrameSamples = 0;
         
-        this.port.onmessage = (event) => {};
+        this.port.postMessage({ type: 'debug', message: 'Receiver processor initialized.' });
     }
 
     generatePreambleSamples() {
@@ -75,6 +75,8 @@ class ReceiverProcessor extends AudioWorkletProcessor {
 
         if (correlation > this.correlationThreshold) {
             this.port.postMessage({type: 'debug', message: `Preamble detected! Correlation: ${correlation.toFixed(2)}`});
+            // Reset buffer to avoid re-triggering on the same preamble signal
+            this.buffer.fill(0); 
             return true;
         }
         return false;
@@ -117,16 +119,20 @@ class ReceiverProcessor extends AudioWorkletProcessor {
         const calculatedHeaderCrc = crc32(headerBytes);
 
         if (receivedHeaderCrc !== calculatedHeaderCrc) {
-             this.port.postMessage({type: 'debug', message: `Header CRC mismatch. Got ${receivedHeaderCrc}, expected ${calculatedHeaderCrc}`});
+             this.port.postMessage({type: 'debug', message: `Header CRC mismatch! Discarding frame. Got: ${receivedHeaderCrc}, Expected: ${calculatedHeaderCrc}`});
              return;
         }
+
+        this.port.postMessage({ type: 'debug', message: 'Header CRC check passed.' });
 
         // 2. Payload Length
         const payloadLength = new DataView(headerBytes.buffer).getUint16(0, true);
         if (payloadLength > this.config.maxPayloadLength || payloadLength === 0) {
-            this.port.postMessage({type: 'debug', message: `Invalid payload length: ${payloadLength}`});
+            this.port.postMessage({type: 'debug', message: `Invalid payload length detected: ${payloadLength}. Discarding frame.`});
             return;
         }
+
+        this.port.postMessage({ type: 'debug', message: `Expecting payload of ${payloadLength} bytes.` });
 
         // 3. Payload CRC (next 4 bytes)
         const payloadCrcBytes = bytes.subarray(6, 10);
@@ -136,10 +142,11 @@ class ReceiverProcessor extends AudioWorkletProcessor {
         const calculatedPayloadCrc = crc32(payloadBytes);
         
         if (receivedPayloadCrc !== calculatedPayloadCrc) {
-             this.port.postMessage({type: 'debug', message: `Payload CRC mismatch. Got ${receivedPayloadCrc}, expected ${calculatedPayloadCrc}`});
+             this.port.postMessage({type: 'debug', message: `Payload CRC mismatch! Discarding frame. Got: ${receivedPayloadCrc}, Expected: ${calculatedPayloadCrc}`});
              return;
         }
 
+        this.port.postMessage({ type: 'debug', message: 'Payload CRC check passed. Frame is valid.' });
         this.port.postMessage({ type: 'data', payload: payloadBytes });
     }
 
@@ -150,9 +157,13 @@ class ReceiverProcessor extends AudioWorkletProcessor {
         if (this.state === STATE.IDLE) {
             if (this.findPreamble(input)) {
                 this.state = STATE.RECEIVING;
-                const headerAndPayloadBits = (2 + 4 + this.config.maxPayloadLength + 4) * 8;
-                this.remainingFrameSamples = headerAndPayloadBits * this.config.samplesPerSymbol;
+                // Calculate the total number of samples for the rest of the frame (header + all possible data)
+                // Header(2) + HeaderCRC(4) + PayloadCRC(4) + MaxPayload(128) = 138 bytes total
+                const maxFrameBytes = 2 + 4 + 4 + this.config.maxPayloadLength;
+                const maxFrameBits = maxFrameBytes * 8;
+                this.remainingFrameSamples = maxFrameBits * this.config.samplesPerSymbol;
                 this.frameSamples = [];
+                this.port.postMessage({ type: 'debug', message: 'Switched to RECEIVING state. Collecting frame data...' });
             }
         } else if (this.state === STATE.RECEIVING) {
             const samplesToTake = Math.min(this.remainingFrameSamples, input.length);
@@ -160,8 +171,10 @@ class ReceiverProcessor extends AudioWorkletProcessor {
             this.remainingFrameSamples -= samplesToTake;
 
             if (this.remainingFrameSamples <= 0) {
+                this.port.postMessage({ type: 'debug', message: 'Frame collection complete. Demodulating...' });
                 this.demodulateAndDecode(new Float32Array(this.frameSamples));
                 this.state = STATE.IDLE; // Reset for next frame
+                this.port.postMessage({ type: 'debug', message: 'Switched to IDLE state. Listening for preamble...' });
             }
         }
 
@@ -170,4 +183,3 @@ class ReceiverProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('receiver-processor', ReceiverProcessor);
-
